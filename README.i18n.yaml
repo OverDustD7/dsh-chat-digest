@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record (the convention DSH uses for its own docs):
+# the git blob hash of each side at the last confirmed-consistent state. Both
+# languages carry equal authority. After editing either side, bring the other
+# along and re-record with:  git hash-object README.md README.zh.md
+README.md: 3e365753f1fe3876b863282b3ca7b3012f4818ea
+README.zh.md: 9914b99fa065a217bd8361a41906562e6cbfdebb

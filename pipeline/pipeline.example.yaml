@@ -1,0 +1,49 @@
+# 管线要用的「个人信息」。复制这份到你的 localDir 下、改名 pipeline.yaml 再填自己的值。
+# 路径示例是 Windows 的；`wx_msg_glob` 支持 * 通配。
+#
+#   <localDir>/pipeline.yaml
+#
+# localDir 与插件一致：$DSH_CHAT_FEED_LOCAL → $DSH_HOME/dsh-chat-digest。
+# 代码里不写死任何值 —— 缺哪个键，脚本会打印缺什么、去哪个文件填，然后退出。
+
+# ── 微信 ──────────────────────────────────────────────────────────────
+# 微信数据根（xwechat_files 下你自己的那层，通常是 wxid_xxx）
+wx_account_dir: '{{WECHAT_ACCOUNT_DIR}}'
+# 附件（图片/文件）所在的 msg 目录，可用 * 通配
+wx_msg_glob: '{{WECHAT_MSG_GLOB}}'
+# 取数据库密钥用的 kvcomm 目录（微信 4.x）
+wx_key_dir: '{{WECHAT_KEY_DIR}}'
+# 微信 4.x 的数据库密钥（64 位十六进制）。**必填** —— 脚本缺它会打印键名并 exit 2。
+#   自己怎么取：见 README「取数管线」；**别把它提交进任何仓库**。
+wx_key: '<64-hex-wechat-db-key>'
+
+# ── QQ ───────────────────────────────────────────────────────────────
+# 你自己的 wxid（数据库里存的是短形式，不等于 wx_account_dir 的末段）
+self_wxid: 'wxid_xxxxxxxxxxxx'
+# 主群（有些脚本要一个默认群）
+main_group: ''
+
+self_qq: '<your-qq>'
+qq_data_dir: '{{QQ_DATA_DIR}}'
+# QQ（NT 版）的数据库密钥（64 位十六进制）。仅在运行 QQ 导入时需要。
+qq_key: '<64-hex-qq-db-key>'
+
+# ── 工作目录（管线的产物都写这里，不放包里）────────────────────────────
+# 主 agent 的工作区；插件的 agentCwd 建议指到这里
+work_dir: '{{PIPELINE_WORK_DIR}}'
+output_dir: '{{PIPELINE_OUTPUT_DIR}}'
+
+# ── 只保留这些群（留空 = 不筛）───────────────────────────────────────
+groups: []
+
+# ── 私人目录与外置导入配置 ───────────────────────────────────────────
+#   work_dir      管线读写的工作区根；缺省＝私人 profile 的物理目录
+#   output_dir    产物根；缺省＝私人 profile/output
+#   python        外置 Python 解释器；与插件配置中的 python 对齐
+#   external_dir  包外工具根的绝对路径；仅运行取数管线时需要：
+#                   WeChatDataAnalysis/src/wechat_decrypt_tool/wechat_decrypt.py
+#                   nt_msg_db_util/qq_decrypt_hex.py
+#                   nt_msg_db_util/3.export.py
+#                 保留工具的配套模块、许可和声明。入口和迁移说明见 README。
+# python: '{{PYTHON_EXE}}'
+# external_dir: '{{EXTERNAL_TOOLS_DIR}}'
