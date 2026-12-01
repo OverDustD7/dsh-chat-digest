@@ -19,6 +19,7 @@
 - 编号 T*/I* 由插件按显示顺序现算，**你不要自己造号**；你只决定数组顺序（待办在前、按紧迫性）。
 - 回写后跑 `python {agent}\tools\export_list_mirror.py` 刷新 `{profile}\docs\信息列表.md` 镜像（面板是主副本，镜像防丢）。
 - 全文口径见 `docs\output_format.md` 的「产出形态」一节。
+- 面板的标题和正文用明确日期；换算相对日期时以原消息或原公告为准。周期性安排可保留星期。
 
 ## 每天（点「获取」/被唤醒后）的顺序
 0. 先看现状：`python {agent}\tools\boot_check.py`（读 /state、{profile}\output\days 断档、最新产物）——别凭印象说"今天做过了"。
@@ -43,7 +44,7 @@
    ① `{profile}\output\days\<DATE>_timeline.md` —— **跨会话时间轴**（所有会话按时间合并 + 跨群同文线索索引）。
       简报是按会话分组的，同一件事的碎片看不见彼此（实测：舞会线索散在 3 个会话里，分组读串不起来）。
    ② `{profile}\output\days\<DATE>_articles.md` —— **文章卡片清单**：**本地有正文的必须读完再写条目**（缓存目录
-      `{profile}\output\window\articles\`，先查它再考虑联网；联网常被 captcha 拦，抓不到就如实标注）。
+      `{profile}\output\window\articles\`，先查本地缓存，再按需抓取正文；按实际结果区分未尝试、验证页和其他失败）。
       实测：一篇被转发的文章里，线下联系人只写在正文而不在群消息里 —— 只读群消息就会漏掉。
    ③ `{profile}\output\days\<DATE>_threads.md` —— **主题跨天回溯**：今天的文章URL/卡片标题/域名里，哪些前几天也出现过
       → 去核对「这是不是同一件事的第 N 天、口径变了没」（原则 17）。实测：同一篇文章会在不同日期被不同的人各转发一次。

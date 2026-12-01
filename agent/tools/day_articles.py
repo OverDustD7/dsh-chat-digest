@@ -1,9 +1,11 @@
 # -*- coding: utf-8 -*-
-"""将文章卡片与本地缓存正文对应起来。默认只查本地缓存。
+"""将聊天中的文章卡片与本地正文对照，并记录正文状态。
 
-添加 --fetch 可尝试抓取正文。输出在 output/days/<date>_articles.md。
+按日期运行时读取本地缓存。可加 --fetch 尝试取得缺失的正文。
+产出为 output/days/<date>_articles.md。
 """
 import datetime as dt
+import hashlib
 import io
 import json
 import os
@@ -60,6 +62,36 @@ def local_index():
     return idx
 
 
+def fetch_body(card, date):
+    # The whole normalized key matters: articles from the same account can share a long prefix.
+    key = hashlib.sha256(card["key"].encode("utf-8")).hexdigest()[:24]
+    out = os.path.join(ART, "_day_%s_%s.md" % (date, key))
+    try:
+        result = subprocess.run(
+            ["node", os.path.join(HERE_PIPE, "fetch_article.mjs"), card["url"], out],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=90,
+        )
+    except subprocess.TimeoutExpired:
+        return None, "联网抓取超时"
+    except OSError:
+        return None, "抓取程序启动失败"
+    if result.returncode == 3 and "[fetch] BLOCKED: WeChat verification page" in result.stderr:
+        return None, "微信返回验证页"
+    if result.returncode == 4 and "[fetch] NO_BODY:" in result.stderr:
+        return None, "已获取页面，未提取到正文"
+    if result.returncode:
+        status = re.search(r"(?m)^\[fetch\] HTTP (\d{3})$", result.stderr)
+        return None, "联网抓取失败（HTTP %s）" % status.group(1) if status else "联网抓取失败"
+    try:
+        with io.open(out, encoding="utf-8") as f:
+            size = len(f.read())
+    except (OSError, UnicodeError):
+        return None, "正文文件不可读取"
+    if not size:
+        return None, "正文文件为空"
+    return (os.path.basename(out), size), "取得正文（%d 字符）" % size
+
+
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     do_fetch = "--fetch" in sys.argv
@@ -113,6 +145,7 @@ def main():
         seen.add(k)
         c["key"] = k
         c["local"] = idx.get(k)
+        c["fetch_status"] = "本轮未尝试联网"
         uniq.append(c)
 
     fetched = []
@@ -120,31 +153,26 @@ def main():
         for c in uniq:
             if c["local"] or not c["url"]:
                 continue
-            out = os.path.join(ART, "_day_%s_%s.md" % (DATE, re.sub(r"\W", "", c["key"])[:24]))
-            try:
-                subprocess.run(["node", os.path.join(HERE_PIPE, "fetch_article.mjs"), c["url"], out],
-                               capture_output=True, text=True, timeout=90)
-            except Exception as e:  # noqa: BLE001
-                fetched.append((c["title"] or c["url"], "ERROR %s" % e))
-                continue
-            n = 0
-            if os.path.exists(out):
-                n = len(io.open(out, encoding="utf-8", errors="replace").read())
-            c["local"] = (os.path.basename(out), n) if n > 400 else None
-            fetched.append((c["title"] or c["url"][:60], "%d 字符%s" % (n, "（疑似 captcha/空正文）" if n <= 400 else "")))
+            c["local"], c["fetch_status"] = fetch_body(c, DATE)
+            if c["local"]:
+                idx[c["key"]] = c["local"]
+            fetched.append((c["title"] or c["url"][:60], c["fetch_status"]))
 
     out = os.path.join(PROFILE, "output", "days", "%s_articles.md" % DATE)
     with io.open(out, "w", encoding="utf-8", newline="\n") as f:
         f.write("# %s 当天文章/卡片清单（提炼前**必查**：有正文的必须读，别只读群消息）\n\n" % DATE)
         f.write("> 本地正文目录：`output\\window\\articles\\`（历史上抓过的都在这里；**先查它再考虑联网**）\n")
-        f.write("> 联网抓微信文章现在常被反爬拦到 captcha → 抓不到就如实标注，不要静默跳过\n\n")
+        f.write("> 对影响待办、日期或报名条件的关键链接，可单独抓取正文。"
+                "按实际状态回报，只在明确标为「微信返回验证页」时报告验证拦截。\n\n")
         f.write("## 一、带标题的文章卡片（%d 篇去重后）\n\n" % len(uniq))
         if not uniq:
             f.write("- （无）\n")
         for c in sorted(uniq, key=lambda x: x["ts"]):
             h = dt.datetime.fromtimestamp(c["ts"], TZ).strftime("%H:%M")
-            loc = ("**有正文：`output\\window\\articles\\%s`（%d 字符）**" % c["local"]) if c["local"] else "**本地无正文**"
-            f.write("- %s [%s] %s：**%s**\n  - %s\n" % (h, c["chat"][:16], c["who"][:10], c["title"], loc))
+            loc = ("有正文：`output\\window\\articles\\%s`（%d 字符）" % c["local"]
+                   if c["local"] else "本地无正文（%s）" % c["fetch_status"])
+            f.write("- %s [%s] %s：**%s**\n" % (h, c["chat"][:16], c["who"][:10] or "未知来源", c["title"]))
+            f.write("  - **%s**\n" % loc)
             if c["url"]:
                 f.write("  - %s\n" % c["url"])
         f.write("\n## 二、有标题但无 http 链接的卡片（小程序 / 表单 / 直播分享；**这类常是「要填的表」**）\n\n")

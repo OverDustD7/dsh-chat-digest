@@ -3,6 +3,12 @@
 All notable changes to this package. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.5] — 2026-12-01
+
+- Support the route authorization API in DSH 0.2.3-alpha.2 alongside the legacy API.
+- Distinguish a missing article cache, a confirmed WeChat verification page, extraction failures, and HTTP errors.
+- Use fixed dates for one-off events and deadlines in generated panel entries.
+
 ## [1.5.4] — 2026-11-27
 
 - Recover the verified resident session when the first state write after a host restart needs its

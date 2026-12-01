@@ -1,6 +1,6 @@
 {
   "name": "dsh-chat-digest",
-  "version": "1.5.4",
+  "version": "1.5.5",
   "description": "Turn chat logs into a panel list maintained by a resident agent. Includes a zero npm-dependency core and an optional WeChat/QQ ingestion pipeline. Installs as a DSH profile bundle.",
   "type": "module",
   "main": "lib/plugin.js",

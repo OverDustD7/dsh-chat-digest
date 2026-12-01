@@ -23,6 +23,26 @@ const ROUTE_SHIM = "const ROUTES=[{id:'thu',label:'线路1·免费',ctxRatio:0.7
 function chunk(a,b){const start=body.indexOf(a), end=body.indexOf(b,start+a.length);if(start<0||end<0)throw Error(a);return ROUTE_SHIM + body.slice(start,end);}
 function record(id, expected, actual){results.push({id,expected,actual,pass:JSON.stringify(expected)===JSON.stringify(actual)});}
 {
+  const makeGate = new Function('conn', 'ws',
+    chunk('const reject = (req, peer)', '//: 面板条目上限') + 'return {reject, registerOwnerRoute};');
+  const signal = new AbortController().signal;
+  const owner = { principal: { kind: 'owner' }, signal };
+  const guest = { principal: { kind: 'guest' }, signal };
+  const expired = { principal: owner.principal, signal: AbortSignal.abort() };
+  let registered;
+  const modern = makeGate({}, { register: (route) => { registered = route; } });
+  const handler = () => {};
+  modern.registerOwnerRoute('/chat-feed/api/items-patch', handler);
+  record('H77_panel_routes_require_host_auth_and_live_owner',
+    ['required', true, undefined, 403, 401, 401],
+    [registered.auth, registered.handler === handler, modern.reject({}, owner),
+      modern.reject({}, guest), modern.reject({}, expired), modern.reject({})]);
+  const legacy = makeGate({ requestRejection: (request) => request.status }, {});
+  record('H78_old_host_keeps_its_request_rejection',
+    [undefined, 401, 403],
+    [legacy.reject({}), legacy.reject({ status: 401 }, owner), legacy.reject({ status: 403 }, owner)]);
+}
+{
  const S={busy:true,busyFor:'test-session',busySawOpen:true,busyBase:0,autoRetry:true,retryCount:0};let prompts=0;
  const check=new Function('S','ctx','turnState','turnEnds','saveState','checkCtx','cstHM','noteError','FAKE_SIGNAL',
    'routeOfActive','triggerRound',chunk('const checkBusy = async () => {','// 自动：')+'return checkBusy;')(

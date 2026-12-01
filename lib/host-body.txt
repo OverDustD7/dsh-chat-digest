@@ -241,7 +241,17 @@ return {
     try {
       const ws = ctx.get('webServer'), conn = ctx.get('connection'), fsSvc = ctx.get('fs'), timerSvc = ctx.get('timer');
       if (!ws || !conn || !fsSvc) throw new Error('缺服务');
-      const reject = (req) => { try { return conn.requestRejection(req) } catch (e) { return 403 } };
+      const reject = (req, peer) => {
+        if (typeof conn.requestRejection === 'function') {
+          try { return conn.requestRejection(req) } catch { return 403 }
+        }
+        // Newer webServer routes authenticate before dispatch and pass the admitted Peer.
+        if (!peer || !peer.signal || peer.signal.aborted) return 401;
+        return peer.principal?.kind === 'owner' ? undefined : 403;
+      };
+      const registerOwnerRoute = (path, handler) => ws.register({
+        kind: 'exact', path, auth: 'required', handler,
+      });
       //: 面板条目上限（A11，2026-09-20 审计 H05）。**恢复与写入必须同一判据**：
       //   loadState 的恢复截断、`/items` 与 `/items-patch` 的写入拒绝都用它。
       const ITEMS_MAX = 300;
@@ -1276,14 +1286,14 @@ const AGENT_PRESET = (typeof CF.agentPreset === 'string') ? CF.agentPreset : '';
       const disposers = [];
       const route = (method, endpoint, handler) => {
         try {
-          const off = ws.register({ kind: 'exact', path: API + endpoint, handler: async (req, res) => {
+          const off = registerOwnerRoute(API + endpoint, async (req, res, peer) => {
             try {
-              const r = reject(req); if (r !== undefined) return send(res, r === 401 ? 401 : 403, { ok: false, error: '未授权' });
+              const r = reject(req, peer); if (r !== undefined) return send(res, r === 401 ? 401 : 403, { ok: false, error: '未授权' });
               if (req.method !== method) return send(res, 405, { ok: false, error: '方法不支持' });
               const body = method === 'POST' ? await readBody(req) : undefined;
               send(res, 200, await handler(body, req));
             } catch (e) { noteError('route ' + endpoint, e); send(res, 500, { ok: false, error: String((e && e.message) || e) }) }
-          } });
+          });
           disposers.push(off);
           return true;
         } catch (e) {
@@ -1294,13 +1304,13 @@ const AGENT_PRESET = (typeof CF.agentPreset === 'string') ? CF.agentPreset : '';
       };
       const serveFile = (url, file) => {
         try {
-          const off = ws.register({ kind: 'exact', path: url, handler: async (req, res) => {
+          const off = registerOwnerRoute(url, async (req, res, peer) => {
             try {
-              const r = reject(req); if (r !== undefined) { res.writeHead(r === 401 ? 401 : 403); res.end('forbidden'); return }
+              const r = reject(req, peer); if (r !== undefined) { res.writeHead(r === 401 ? 401 : 403); res.end('forbidden'); return }
               const text = await fsSvc.readText(await fsSvc.resolve(DIR + file));
               res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(text)
             } catch (e) { try { res.writeHead(500); res.end('err') } catch (e2) {} }
-          } });
+          });
           disposers.push(off);
           return true;
         } catch (e) { S.lastRouteError = file + ': ' + String((e && e.message) || e); console.error('[cf] serve ' + file, e); return false }
@@ -1369,10 +1379,10 @@ const AGENT_PRESET = (typeof CF.agentPreset === 'string') ? CF.agentPreset : '';
       };
       const serveLocal = () => {
         try {
-          const off = ws.register({ kind: 'exact', path: API + 'file', handler: async (req, res) => {
+          const off = registerOwnerRoute(API + 'file', async (req, res, peer) => {
             const jerr = (code, obj) => { try { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)) } catch (e) {} };
             try {
-              const r = reject(req); if (r !== undefined) { res.writeHead(r === 401 ? 401 : 403); res.end('forbidden'); return }
+              const r = reject(req, peer); if (r !== undefined) { res.writeHead(r === 401 ? 401 : 403); res.end('forbidden'); return }
               let p = '';
               try { p = new URL(String((req && req.url) || ''), 'http://127.0.0.1').searchParams.get('p') || '' } catch (e) {}
               const cands = fileCandidates(p);
@@ -1392,7 +1402,7 @@ const AGENT_PRESET = (typeof CF.agentPreset === 'string') ? CF.agentPreset : '';
                                    'Content-Disposition': 'inline' });
               res.end(data);
             } catch (e) { jerr(500, { ok: false, error: String((e && e.message) || e) }) }
-          } });
+          });
           disposers.push(off);
           return true;
         } catch (e) { S.lastRouteError = 'file: ' + String((e && e.message) || e); console.error('[cf] route file', e); return false }
@@ -1468,7 +1478,7 @@ const AGENT_PRESET = (typeof CF.agentPreset === 'string') ? CF.agentPreset : '';
       //   （用户实测：点一下又下了一遍），而他要的是"我点一下就可以打开"。
       //   这里加一条**启动**路由：宿主用 `ctx.subprocess` 起 `cmd /c start "" "<绝对路径>"`
       //   （＝Windows 上走 ShellExecute 的打开动词，交给该扩展名的默认应用）。
-      //   闸门与 `/api/file` **完全一致**：`route()` 自带 `reject(req)` 信任栅栏（Host/Origin + 登录 cookie），
+      //   与 `/api/file` 使用同一宿主认证及 owner 检查。
       //   路径必须落在允许根内、且真实存在 —— 不允许"点一下就执行任意路径"。
       //   `img:` 仍走 `/api/file`（图片要取字节才能内嵌显示），不受影响。
       const spawnOpen = async (abs) => {
@@ -1510,7 +1520,7 @@ const AGENT_PRESET = (typeof CF.agentPreset === 'string') ? CF.agentPreset : '';
       //   之前没有任何入口能做这件事（`dsh` CLI 没有 session 子命令，归档只存在于 `workspaceController` 里），
       //   所以"多出来的主 agent"只能一直堆在侧栏。这里开一个受闸门保护的接口给面板用。
       //   保护三条：① 只接受 `session-` 形状的 id；② **当前会话与两个槽里的会话一律拒绝**（那三条是活的）；
-      //   ③ 走 `route()`，自带 `reject(req)` 信任栅栏（Host/Origin + 登录 cookie）。
+      //   ③ 走 `route()`，使用同一宿主认证及 owner 检查。
       routeOk.archive = route('POST', 'archive', async (body) => {
         const id = String((body && body.sessionId) || '');
         if (!/^session-[0-9a-f-]{8,}$/i.test(id)) return { ok: false, error: '只接受 session- 开头的会话 id' };

@@ -25,9 +25,27 @@ const res = await fetch(url, {
 const html = await res.text();
 console.log("[fetch] status=%s len=%s", res.status, html.length);
 
-if (/wappoc_appmsgcaptcha|环境异常/.test(html) || html.length < 5000) {
-  console.error("[fetch] BLOCKED: verify/captcha page (len=%s)", html.length);
+const clean = html
+  .replace(/<script[\s\S]*?<\/script>/gi, "")
+  .replace(/<style[\s\S]*?<\/style>/gi, "")
+  .replace(/<!--[\s\S]*?-->/g, "");
+const article = clean.match(/<div[^>]*\bid=["']js_content["'][^>]*>/i);
+const landing = new URL(res.url);
+let verification = false;
+if (landing.hostname === "mp.weixin.qq.com") {
+  verification = /\/wappoc_appmsgcaptcha(?:\/|$)/i.test(landing.pathname);
+  if (!verification && !article) {
+    const visibleText = clean.replace(/<[^>]+>/g, " ");
+    verification = /环境异常/.test(visibleText) && /验证/.test(visibleText);
+  }
+}
+if (verification) {
+  console.error("[fetch] BLOCKED: WeChat verification page");
   process.exit(3);
+}
+if (!res.ok) {
+  console.error("[fetch] HTTP %s", res.status);
+  process.exit(1);
 }
 
 function decode(s) {
@@ -76,15 +94,9 @@ if (!dateStr) {
 }
 
 // ---- body ----
-const clean = html
-  .replace(/<script[\s\S]*?<\/script>/gi, "")
-  .replace(/<style[\s\S]*?<\/style>/gi, "")
-  .replace(/<!--[\s\S]*?-->/g, "");
-
 let body = "";
-const m = clean.match(/<div[^>]*id="js_content"[^>]*>/i);
-if (m) {
-  const start = m.index + m[0].length;
+if (article) {
+  const start = article.index + article[0].length;
   let seg = clean.slice(start, start + 300000);
   const endIdx = seg.search(/id="js_tags"|class="rich_media_tool"|class="rich_media_area_extra"|预览时标签不可点/i);
   if (endIdx > 0) seg = seg.slice(0, endIdx);
@@ -99,6 +111,11 @@ body = decode(body)
   .replace(/\n[ \t]+/g, "\n")
   .replace(/\n{3,}/g, "\n\n")
   .trim();
+
+if (!body) {
+  console.error("[fetch] NO_BODY: cannot extract article content");
+  process.exit(4);
+}
 
 const text = `# ${title || "(无标题)"}\n\n- 公众号：${author}\n- 发布：${dateStr}\n- 来源：${res.url}\n\n${body}\n`;
 

@@ -15,7 +15,7 @@ knowing, and keeps one resident DSH agent session reading the chats and rewritin
 - Status: maintained.
 - Supported: the DSH web UI on Windows x64, DSH `>= 0.1.5-rc.1`, Node `>= 22.5`.
 - Other platforms: CI is configured for core probes on Windows and Linux; live Linux and macOS host workflows are unverified. No standalone hosted service or mobile client is provided.
-- This release is **1.5.4**.
+- This release is **1.5.5**. The preceding npm release is **1.5.4**.
 
 The panel, one resident main-agent session (switching route switches the model on that same session), and
 belong to the plugin. On a schedule, or when you click **Fetch**, the session reads your chats, picks out
@@ -38,7 +38,7 @@ from a private inbox or over HTTP instead.
 ## Installation
 
 ```sh
-dsh plugin --profile web add dsh-chat-digest@1.5.4
+dsh plugin --profile web add dsh-chat-digest@1.5.5
 ```
 
 `web` is the profile behind the DSH web UI — substitute your own profile name if you renamed it. Installing

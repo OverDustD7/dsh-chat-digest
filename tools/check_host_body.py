@@ -263,6 +263,7 @@ for frag in ("const DIR =", "const WAKE_TEXT =", "apply(ctx)",
              "if (S.stateLoading || S.stateReadBlocked)", "if (await saveState() !== 'saved')",
              "let pol = privatePolicy();", "const ensurePrivateSession = async () => {",
              "const privateIdentityCheck = async () => {", "const privatePolicy = () => {",
+             "const reject = (req, peer) => {", "kind: 'exact', path, auth: 'required', handler,",
              "const roundPromptLive = async (date, reason, since, mode)", "await roundPromptLive(date, reason,",
              "const body = (typeof tpl === 'string' && tpl) ? TPL(tpl, date, mode, since)",
              "return TPL(body + ask, date, mode, since)"):

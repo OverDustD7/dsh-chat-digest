@@ -14,7 +14,7 @@
 - 状态：维护中。
 - 支持：Windows x64 上的 DSH 网页界面，DSH `>= 0.1.5-rc.1`，Node `>= 22.5`。
 - 其他平台：CI 配置了 Windows 与 Linux 的核心探针；Linux、macOS 的实际宿主流程尚未验证。不提供独立托管服务或手机客户端。
-- 本版为 **1.5.4**。
+- 本版为 **1.5.5**，前一公开 npm 版本为 **1.5.4**。
 
 面板、一条常驻主 agent 会话（切换线路＝在同一个会话上换模型）、以及两者之间的 HTTP 契约，都由这个插件管。按定时，或者你点一下
 面板顶部横条上的**「获取」**，那条会话就去读你的聊天，把条目挑出来发回来；每条都能直接链到原始文件或图片。核心不需要
@@ -35,7 +35,7 @@
 ## 安装
 
 ```sh
-dsh plugin --profile {{PROFILE}} add dsh-chat-digest@1.5.4
+dsh plugin --profile {{PROFILE}} add dsh-chat-digest@1.5.5
 ```
 
 `{{PROFILE}}` 是 DSH 网页界面背后的那个 profile（常见为 `web`）。安装本身已经把它写进 profile 的
