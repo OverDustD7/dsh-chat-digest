@@ -3,6 +3,12 @@
 All notable changes to this package. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.6] — 2026-12-26
+
+- Track running sessions and completed turns on DSH hosts that page event history. Older hosts can still use the inspection API.
+- Keep child processes on the same Python interpreter and tool directory when starting a separately assembled runtime directly.
+- Ask the resident agent to verify each day of a backfill and stop on a critical failure. Report stale or missing QQ data independently of export errors.
+
 ## [1.5.5] — 2026-12-01
 
 - Support the route authorization API in DSH 0.2.3-alpha.2 alongside the legacy API.

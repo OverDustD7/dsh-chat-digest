@@ -14,7 +14,9 @@
 - 状态：维护中。
 - 支持：Windows x64 上的 DSH 网页界面，DSH `>= 0.1.5-rc.1`，Node `>= 22.5`。
 - 其他平台：CI 配置了 Windows 与 Linux 的核心探针；Linux、macOS 的实际宿主流程尚未验证。不提供独立托管服务或手机客户端。
-- 本版为 **1.5.5**，前一公开 npm 版本为 **1.5.4**。
+- 本版为 **1.5.6**，前一公开 npm 版本为 **1.5.5**。
+
+1.5.6 支持通过分页事件判断会话是否结束。启用导入后，助手会逐日核对补抓结果。npm 包不含 Python 或第三方导入工具。自行装配运行时后，用内置 Python 启动管线时，子任务沿用同一解释器。
 
 面板、一条常驻主 agent 会话（切换线路＝在同一个会话上换模型）、以及两者之间的 HTTP 契约，都由这个插件管。按定时，或者你点一下
 面板顶部横条上的**「获取」**，那条会话就去读你的聊天，把条目挑出来发回来；每条都能直接链到原始文件或图片。核心不需要
@@ -35,16 +37,16 @@
 ## 安装
 
 ```sh
-dsh plugin --profile {{PROFILE}} add dsh-chat-digest@1.5.5
+dsh plugin --profile web add dsh-chat-digest@1.5.6
 ```
 
-`{{PROFILE}}` 是 DSH 网页界面背后的那个 profile（常见为 `web`）。安装本身已经把它写进 profile 的
+以下命令使用默认的 `web` profile。如果网页界面使用自定义 profile，请把所有命令中 `--profile` 后的 `web` 换成实际名称。安装本身已经把它写进 profile 的
 `dsh.profile.bundles`，别再手工加一遍，否则加载器会报 `duplicate loader entry id`。然后重启 `dsh web`。
 
-本地 checkout 一样：
+如需链接本地开发副本，请将 `{{CHECKOUT_DIR}}` 替换为本地仓库的绝对路径。
 
 ```sh
-dsh plugin --profile {{PROFILE}} add link:{{CHECKOUT_DIR}}
+dsh plugin --profile web add link:{{CHECKOUT_DIR}}
 ```
 
 成功信号：`GET /chat-feed/api/state` 能返回 JSON，侧栏出现**聊天摘要**入口。
@@ -157,7 +159,7 @@ dsh plugin --profile {{PROFILE}} add link:{{CHECKOUT_DIR}}
 
 - `{{PACKAGE_DIR}}/local`、`{{PACKAGE_DIR}}/profile`、`agent/output` 和 `agent/docs/{knowledge,archive}` 是兼容旧路径的运行时
   联接。会话 cwd 与所有新写入都走私人目录的物理路径。
-- 为什么不直接放包里：`dsh plugin add {{PACKAGE_DIR}}@{{VERSION}}` 会整体重建包目录，放里面的私人文件每次更新都没。
+- 请将私人文件保存在包目录之外。升级时整个包目录都可能被替换。
 - 为什么不放别处：放 `~/.dsh` 下由 `~/.dsh/.gitignore` 的 `*` 规则忽略，仓库 `.gitignore` 与包的
   `files` 白名单也排掉 `local`/`profile`/`output`/`knowledge`/`archive`/`state` —— 三处都挡住，
   私人 profile 不会被上传。
@@ -182,7 +184,7 @@ dsh plugin --profile {{PROFILE}} add link:{{CHECKOUT_DIR}}
 升级：
 
 ```sh
-dsh plugin --profile {{PROFILE}} add dsh-chat-digest
+dsh plugin --profile web add dsh-chat-digest
 ```
 
 然后重启 `dsh web`。私人 profile 从来不属于包，所以 `state.json`、`panel.json`、你的提示词与管线配置
@@ -194,15 +196,10 @@ dsh plugin --profile {{PROFILE}} add dsh-chat-digest
 `pythonRuntime` 改为 `legacy` 或删掉这项。用微信或 QQ 导入的，先按下节迁移外置工具。
 `localDir` 和 `stateDir` 继续指向原来的私人目录。
 
-回滚时重装上一个确切版本，并恢复与它配套的插件配置和管线配置。npm 版本用
-`dsh plugin --profile {{PROFILE}} add dsh-chat-digest@{{PREVIOUS_VERSION}}`。
-本地装配版用备份副本，执行 `dsh plugin --profile {{PROFILE}} add link:{{PREVIOUS_PACKAGE_DIR}}`。
-重启后先检查 `/chat-feed/api/panel` 和一条已有条目，再恢复采集。
-
 卸载：
 
 ```sh
-dsh plugin --profile {{PROFILE}} remove dsh-chat-digest
+dsh plugin --profile web remove dsh-chat-digest
 ```
 
 然后重启。想连面板数据一起清掉，再手工删 `{{DSH_HOME}}\dsh-chat-digest\` —— 这一步刻意不自动做，

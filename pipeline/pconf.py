@@ -231,11 +231,22 @@ def _bundled_runtime():
     """内部桥的**共用**校验：返回 {'root': 真实root, 'python': 真实python} 或 None。
 
     `python_exe()` 与 `external_tool()` 都走这里 —— 只校验一次、口径只有一份，
-    不再各自写一套宽松读取绕过校验。键不存在时返回 None，调用方走旧行为。
+    无宿主桥时只识别正在执行的包内解释器，外部启动保留旧行为。
     """
     raw = os.environ.get(_ENV_BUNDLED)
     if raw is None:
-        return None
+        # DSH 的 shell 不一定继承插件进程的环境。只认当前解释器的固定布局，
+        # 不因磁盘上恰好存在 runtime 就接管外部 Python。仍走相同的真实路径校验。
+        exe = sys.executable
+        if not exe or not os.path.isabs(exe):
+            return None
+        root, subdir = os.path.split(os.path.dirname(exe))
+        if (os.path.normcase(subdir) != "python" or
+                os.path.normcase(os.path.basename(exe)) not in ("python.exe", "python", "python3") or
+                os.path.normcase(os.path.dirname(root)) !=
+                os.path.normcase(os.path.join(pkg_dir(), "runtime"))):
+            return None
+        raw = json.dumps({"schemaVersion": 1, "root": root, "python": exe})
     try:
         payload = _bundled_payload_strict(raw)
     except _BridgeError as exc:
@@ -290,7 +301,7 @@ def python_exe():
     """用哪个解释器跑管线。
 
     包内 Python 模式（内部键存在）优先且**严格**：只认它声明的那个文件，坏了就退出（见
-    `_bundled_runtime`）。该键不存在时维持原优先级：`pipeline.yaml:python` → 环境变量
+    `_bundled_runtime`）。无桥直接运行包内 Python 时沿用该运行时和工具。外部启动维持原优先级：`pipeline.yaml:python` → 环境变量
     `DSH_CHAT_FEED_PY`（宿主把插件配置里的 `python` 导出到这里）→ 当前解释器；
     配的那个路径不存在就警告并退回当前解释器。"""
     info = _bundled_runtime()

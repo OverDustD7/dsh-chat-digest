@@ -15,10 +15,14 @@ knowing, and keeps one resident DSH agent session reading the chats and rewritin
 - Status: maintained.
 - Supported: the DSH web UI on Windows x64, DSH `>= 0.1.5-rc.1`, Node `>= 22.5`.
 - Other platforms: CI is configured for core probes on Windows and Linux; live Linux and macOS host workflows are unverified. No standalone hosted service or mobile client is provided.
-- This release is **1.5.5**. The preceding npm release is **1.5.4**.
+- This release is **1.5.6**. The preceding npm release is **1.5.5**.
 
-The panel, one resident main-agent session (switching route switches the model on that same session), and
-belong to the plugin. On a schedule, or when you click **Fetch**, the session reads your chats, picks out
+Version 1.5.6 tracks session completion on hosts with paged event history. For optional imports,
+the agent checks each day of a backfill before continuing. The npm package does not include Python
+or third-party import tools. A separately assembled runtime keeps its own interpreter for child tasks.
+
+The plugin manages the panel, a resident agent session and the HTTP API between them.
+Switching routes changes the model in that session. On a schedule, or when you click **Fetch**, the session reads your chats, picks out
 the items, and posts them back; each item can link straight to the original file or image. The core needs
 no collector: an optional WeChat/QQ ingestion pipeline ships with the package, and you can feed the panel
 from a private inbox or over HTTP instead.
@@ -38,14 +42,14 @@ from a private inbox or over HTTP instead.
 ## Installation
 
 ```sh
-dsh plugin --profile web add dsh-chat-digest@1.5.5
+dsh plugin --profile web add dsh-chat-digest@1.5.6
 ```
 
-`web` is the profile behind the DSH web UI — substitute your own profile name if you renamed it. Installing
+These commands use the default `web` profile. If your DSH web UI uses a custom profile, replace `web` after `--profile` in every command with that profile name. Installing
 already adds the package to the profile's `dsh.profile.bundles`; do not add it by hand as well, or the loader
 fails with `duplicate loader entry id`. Then **restart `dsh web`**.
 
-A local checkout works the same way:
+To link a local development checkout, replace `{{CHECKOUT_DIR}}` with the absolute path to the repository.
 
 ```sh
 dsh plugin --profile web add link:{{CHECKOUT_DIR}}
@@ -172,8 +176,7 @@ state — live in the plugin's own profile directory:
 
 - `{{PACKAGE_DIR}}/local`, `{{PACKAGE_DIR}}/profile`, `agent/output` and `agent/docs/{knowledge,archive}` are
   compatibility junctions. The session cwd and all new writes use the physical private directory.
-- Why not inside the package: `dsh plugin add {{PACKAGE_DIR}}@{{VERSION}}` rebuilds the whole package directory, so
-  private files kept there are lost on every update.
+- Keep private files outside the package directory. An upgrade can replace the entire directory.
 - Why not somewhere else: under `~/.dsh` the `*` rule in `~/.dsh/.gitignore` ignores it, and the repository
   `.gitignore` plus the package `files` list exclude `local`/`profile`/`output`/`knowledge`/`archive`/
   `state` — three layers, so the private profile is not uploaded.
@@ -211,12 +214,6 @@ If you are upgrading a locally assembled 1.5.2 build, keep a private backup of t
 profile configuration and data. Before restarting on this release, set `pythonRuntime: legacy` in the plugin
 configuration, or remove the mode override. If you use chat import, configure the external tools below
 before updating. Keep `localDir` and `stateDir` pointed at the same private locations as before.
-
-For rollback, reinstall the exact previous package and restore the matching plugin and pipeline
-configuration. Use `dsh plugin --profile {{PROFILE}} add dsh-chat-digest@{{PREVIOUS_VERSION}}` for a
-registry version. For a previously assembled local package, use its saved copy with
-`dsh plugin --profile {{PROFILE}} add link:{{PREVIOUS_PACKAGE_DIR}}`. After restarting, check
-`/chat-feed/api/panel` and a known item before resuming collection.
 
 Uninstall:
 

@@ -552,7 +552,7 @@ def main():
     # A62（2026-09-27 用户定案）：QQ 源库陈旧/缺失 ⇒ 把"白跑的那两步"标出来。
     #   不致命（QQ 是可选支线）：状态改成 stale(...) ⇒ 进 bad ⇒ 记 degraded + 报告写明；退出码不变。
     qq_age, qq_state = qq_source_state()
-    qq_stale = mark_qq_stale(steps, qq_age, qq_state)
+    mark_qq_stale(steps, qq_age, qq_state)
 
     n_msg, tw0, tw1 = day_window(date)
     lines = ["# 每日数据准备报告 · %s" % date, "",
@@ -561,7 +561,7 @@ def main():
              "- **数据窗口自证：%s ~ %s（%d 条）** ← 这一天实际取到哪，一眼可见（2026-09-15 立）" % (tw0, tw1, n_msg),
              "- **微信登录态：%s** ← 未登录时第 4/3j 步（图片线）必停，那不是脚本错误（2026-09-15 立）" % wx_login_line(),
              "- **QQ 数据源：%s** ← %s（A62：源库 mtime 超 %.0f 天就记 stale，逐项见下表）"
-             % ("陈旧" if qq_stale else "正常", qq_state, QQ_STALE_DAYS), "",
+             % ("缺失" if qq_age is None else "陈旧" if qq_age > QQ_STALE_DAYS else "正常", qq_state, QQ_STALE_DAYS), "",
              "| 步骤 | 状态 | 耗时 | 备注 |", "|---|---|---|---|"]
     for s in steps:
         lines.append("| %s | %s | %ss | %s |" % (s["step"], s["status"], s["seconds"],

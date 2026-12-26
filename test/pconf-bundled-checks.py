@@ -143,6 +143,20 @@ try:
                      'python': 'python/python.exe'}
 
     # ── 解释器接收端（前轮已确认的边界，全部保留） ─────────────────────────
+    def case_direct_bundled():
+        paths = build_case(root, 'direct', manifest=good_manifest)
+        # 模拟 shell 直接执行随包解释器，未继承 Node 环境桥。
+        expr = "(setattr(sys, 'executable', %r), pconf.python_exe(), " \
+               "pconf.external_tool('nt_msg_db_util', '3.export.py'))[1:]" % paths['fake_py']
+        result = run_pconf(paths, expr='chr(10).join(%s)' % expr,
+                           extra_env={'DSH_CHAT_FEED_PY': paths['ext']})
+        assert result.returncode == 0, result.stderr[-300:]
+        assert list(map(norm, result.stdout.splitlines())) == [
+            norm(paths['fake_py']),
+            norm(os.path.join(paths['rt'], 'vendor', 'nt_msg_db_util', '3.export.py'))]
+        invalid = run_pconf(paths, expr=expr, extra_env={'DSH_CHAT_FEED_BUNDLED_RUNTIME': 'bad'})
+        assert invalid.returncode == 2 and 'E_BUNDLED_JSON' in invalid.stderr
+
     def case_bundled_valid():
         paths = build_case(root, 'valid', manifest=good_manifest)
         result = run_pconf(paths, extra_env={
@@ -287,6 +301,7 @@ try:
         assert norm(result.stdout.strip()) == norm(expect), 'got=%r' % result.stdout
 
     for name, fn in [
+        ('无桥直接启动包内 Python 时子任务和工具留在同一运行时', case_direct_bundled),
         ('bundled 模式选包内解释器，且不执行它', case_bundled_valid),
         ('bundled 同时压过私人 YAML 与继承的环境变量', case_bundled_beats_yaml_and_env),
         ('内部键是坏 JSON：明确失败', case_bad_json),

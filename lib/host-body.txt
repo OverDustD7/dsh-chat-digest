@@ -1597,8 +1597,28 @@ const roundPromptLive = async (date, reason, since, mode) => {
                      date, reason, since, mode);
 };
 
+      // 0.3 的 events 是倒分页。用结束事件序号作水位，不能拿一页内的条数判定新回合。
+      const sessionSnapshot = async (sc, sid, limit = 40) => {
+        if (typeof sc.inspect === 'function') return sc.inspect(sid, FAKE_SIGNAL);
+        const address = { kind: 'session', sessionId: sid };
+        const page = await sc.events({ address, maxMessages: limit }, FAKE_SIGNAL);
+        if (!page || !Array.isArray(page.records) || !Number.isSafeInteger(page.cursor))
+          throw new Error('invalid session events page');
+        const events = page.records.map(r => r.event);
+        if (events.some(e => !e || !Number.isSafeInteger(e.seq) || e.seq > page.cursor))
+          throw new Error('invalid session event');
+        // 长回合的 turn/start 可能早已不在当前页。不能因此判空闲或自动轮换。
+        const state = await sc.state({ sessionId: sid }, FAKE_SIGNAL);
+        if (!state || typeof state.running !== 'boolean') throw new Error('invalid session state');
+        return { events, paged: true, running: state.running || !!(state.queue && state.queue.length) };
+      };
       const turnEnds = async (sc, sid) => {
         try {
+          if (typeof sc.inspect !== 'function') {
+            const state = await sc.state({ sessionId: sid || S.sessionId }, FAKE_SIGNAL);
+            if (!Number.isSafeInteger(state.cursor)) throw new Error('invalid session cursor');
+            return state.cursor + 1;
+          }
           const ins = await sc.inspect(sid || S.sessionId, FAKE_SIGNAL);
           return ((ins && ins.events) || []).filter((e) => e && e.type === 'turn/end').length;
         } catch (e) { return null }
@@ -1607,7 +1627,7 @@ const roundPromptLive = async (date, reason, since, mode) => {
       // 2026-09-17 晚加：busy 收尾要靠它自愈（原来只比"turn/end 计数变大"，一旦中途换了会话就永远对不上）
       const turnState = async (sc, sid) => {
         try {
-          const ins = await sc.inspect(sid || S.sessionId, FAKE_SIGNAL);
+          const ins = await sessionSnapshot(sc, sid || S.sessionId);
           const evs = (ins && ins.events) || [];
           let lastTurn = -1, ends = 0, lastReason = '', lastErrorMsg = ''; const ended = {};
           // A22（2026-09-22 用户问"为什么昨天还是没有自动获取"）：**顺手读出"主 agent 正在等你回答的提问"**。
@@ -1620,7 +1640,7 @@ const roundPromptLive = async (date, reason, since, mode) => {
             const e = evs[i]; if (!e || !e.data) continue;
             if (e.type === 'turn/start') lastTurn = Math.max(lastTurn, Number(e.data.turn) || 0);
             if (e.type === 'turn/end') {
-              const t = Number(e.data.turn) || 0; ended[t] = true; ends++; lastTurn = Math.max(lastTurn, t);
+              const t = Number(e.data.turn) || 0; ended[t] = true; ends = ins.paged ? e.seq + 1 : ends + 1; lastTurn = Math.max(lastTurn, t);
               // **最后一个回合是怎么结束的**：'completed' 正常 ｜ 'error' 异常（实测 "Stream ended without
               //   finish_reason" ⇒ {kind:'error',error:{code:'TRANSPORT'}}）｜ 'aborted' 被停 ｜ 'interrupted' 被打断
               lastReason = (e.data.reason && e.data.reason.kind) ? String(e.data.reason.kind) : '';
@@ -1654,7 +1674,7 @@ const roundPromptLive = async (date, reason, since, mode) => {
             } catch (e) {}
             askOut = { callId: ask.callId, at: ask.at, raw: ask.raw, questions: qs };
           }
-          return { ends: ends, open: lastTurn >= 0 && !ended[lastTurn], lastReason: lastReason,
+          return { ends: ends, open: !!ins.running || (lastTurn >= 0 && !ended[lastTurn]), lastReason: lastReason,
                    lastErrorMsg: lastErrorMsg, ask: askOut };
         } catch (e) { return null }
       };
@@ -2096,7 +2116,7 @@ const roundPromptLive = async (date, reason, since, mode) => {
       //   · 有没有 turn 正在跑：最后一个 turn 只有 start 没有 end ⇒ 正在干活
       const ctxProbe = async (sc) => {
         try {
-          const ins = await sc.inspect(S.sessionId, FAKE_SIGNAL);
+          const ins = await sessionSnapshot(sc, S.sessionId);
           const evs = (ins && ins.events) || [];
           let win = 0, tokens = 0, turn = -1, lastTurn = -1, usageSeen = 0;
           const ended = {};
@@ -2122,8 +2142,8 @@ const roundPromptLive = async (date, reason, since, mode) => {
             const t = (Number.isFinite(tot) && tot > 0) ? tot : (sum > 0 ? sum : 0);
             if (t > 0) { tokens = t; turn = Number(e.data.turn) || 0; break }
           }
-          return { window: win, tokens, turn, lastTurn, open: lastTurn >= 0 && !ended[lastTurn],
-                   events: evs.length, usageSeen };
+          return { window: win, tokens, turn, lastTurn, open: !!ins.running || (lastTurn >= 0 && !ended[lastTurn]),
+                   events: evs.length, usageSeen, paged: !!ins.paged };
         } catch (e) { return { err: String((e && e.message) || e), events: 0 } }
       };
 
@@ -2133,7 +2153,7 @@ const roundPromptLive = async (date, reason, since, mode) => {
         if (!S.ctxAuto || S.ctxChecking) return null;
         if (S.busy) { S.ctxSkips = (S.ctxSkips || 0) + 1; return null }
         const sc = ctx.get('sessionController');
-        if (!sc || !sc.inspect || !S.sessionId) return null;
+        if (!sc || (!sc.inspect && !sc.events) || !S.sessionId) return null;
         // 空闲路径节流（回合结束那次不节流）：inspect 是整会话读回，别每 30 秒来一次
         if (when === 'idle-tick' && S.ctxLastProbeAt && Date.now() - S.ctxLastProbeAt < S.ctxIdleIntervalMs) return null;
         S.ctxChecking = true;
@@ -2141,7 +2161,7 @@ const roundPromptLive = async (date, reason, since, mode) => {
           S.ctxLastProbeAt = Date.now();
           const p = await ctxProbe(sc);
           if (p.err) { noteError('ctx-probe', p.err); return null }
-          if (!p.tokens) return null;
+          if (!p.tokens || (p.paged && !p.window)) return null;
           S.ctxTokens = p.tokens; S.ctxWindow = p.window || 0; S.ctxChecks = (S.ctxChecks || 0) + 1;
           // 阈值按**当前会话实际所在的线路**取（不是按 routePick）：线路1 用 ctxRatioThu（**0.7**，见上面的注释：
           //   0.9 会越过 DSH 的压缩线 0.8 ⇒ 死参数），paratera 用 ctxRatio
@@ -2208,7 +2228,7 @@ const roundPromptLive = async (date, reason, since, mode) => {
             //   2026-11-20 一天跑了 5 轮、11 个回合、6 个回合报错，就是这么滚起来的。
             //   代价只是这一段窗口不前进（下一轮从旧游标重读），比整夜跑循环小得多。
             if (S.pendingCollect) { S.pendingCollect = null; S.resumeCount = 0 }
-            S.note = '上一轮的状态连续 ' + nFail + ' 次读不出来（inspect 失败），已复位并放弃补跑（' + cstHM() + '）';
+            S.note = '上一轮的状态连续 ' + nFail + ' 次读不出来（会话状态读取失败），已复位并放弃补跑（' + cstHM() + '）';
             await saveState();
           }
           return;
@@ -2588,7 +2608,7 @@ const roundPromptLive = async (date, reason, since, mode) => {
       routeOk.chat = route('GET', 'chat', async () => {
         const sc = ctx.get('sessionController'); const r = await ensureSession(false); if (!r.ok) return r;
         try {
-          const ins = await sc.inspect(S.sessionId, FAKE_SIGNAL); const evs = (ins && ins.events) || []; const out = [];
+          const ins = await sessionSnapshot(sc, S.sessionId); const evs = (ins && ins.events) || []; const out = [];
           const pick = (m) => {
             if (!m || (m.role !== 'user' && m.role !== 'assistant')) return;
             let tx = '';
@@ -2952,9 +2972,9 @@ const roundPromptLive = async (date, reason, since, mode) => {
         await saveState();
         let probe = null, wouldRotate = null;
         const sc = ctx.get('sessionController');
-        if ((b.now || b.dryRotate) && sc && sc.inspect && S.sessionId) {
+        if ((b.now || b.dryRotate) && sc && (sc.inspect || sc.events) && S.sessionId) {
           probe = await ctxProbe(sc);
-          if (!probe.err && probe.tokens) {
+          if (!probe.err && probe.tokens && (!probe.paged || probe.window)) {
             const _r2 = ctxRatioOf(routeOfActive());
             const limit = probe.window > 0 ? Math.floor(probe.window * _r2) : S.ctxFallback;
             wouldRotate = probe.tokens >= limit && !probe.open && probe.turn !== S.ctxLastRotateTurn;

@@ -284,9 +284,21 @@ const AT = (iso) => Date.parse(iso);
      question: '上一轮后你勾了 15 条，按惯例要删掉，确认吗？', options: [{ label: '全部删掉' }, { label: '先都留着' }] }] }) } };
  const mk = (evs) => {
    const ts = new Function('S', 'FAKE_SIGNAL',
-     chunk('const turnState = async (sc, sid) => {', '// ---- 双会话') + 'return turnState;')({}, {});
+     chunk('const sessionSnapshot = async', '// ---- 双会话') + 'return turnState;')({}, {});
    return ts({ inspect: async () => ({ events: evs }) }, 'sid');
  };
+ const modern = new Function('S','FAKE_SIGNAL',chunk('const sessionSnapshot = async', '// ---- 双会话') +
+   'return { turnEnds, turnState };')({}, {});
+ const sc = { state: async () => ({ cursor: 100, running: true }),
+   events: async () => ({ cursor: 100, hasMore: true, records: [] }) };
+ const baseline = await modern.turnEnds(sc, 'sid');
+ const live = await modern.turnState(sc, 'sid');
+ sc.state = async () => ({ cursor: 102, running: false });
+ sc.events = async () => ({ cursor: 102, hasMore: true, records: [{type:'event',
+   event:{seq:102,type:'turn/end',data:{turn:8,reason:{kind:'completed'}}}}] });
+ const ended = await modern.turnState(sc, 'sid');
+ record('paged_turn_lifecycle', [101,true,false,103,'completed'],
+   [baseline,live.open,ended.open,ended.ends,ended.lastReason]);
  const st1 = await mk([{ type: 'turn/start', data: { turn: 4 } }, askEv]);
  const q0 = (st1.ask && st1.ask.questions && st1.ask.questions[0]) || {};
  record('H15_pending_ask_detected', { pending: true, header: '清理①已勾选', options: 2 },
